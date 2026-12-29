@@ -12,6 +12,11 @@ on:
         required: false
         default: false
         type: boolean
+      skip_summary_email:
+        description: "Skip HTML summary emails (for PDF-only workflows)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -173,6 +178,7 @@ jobs:
           UIS_TOTP_SECRET: ${{ secrets.UIS_TOTP_SECRET }}
           COURSE_IDS: ${{ inputs.course_ids }}
           USE_OFFICIAL_TRANSCRIPT: ${{ inputs.use_official_transcript && '1' || '' }}
+          SKIP_SUMMARY_EMAIL: ${{ inputs.skip_summary_email && '1' || '' }}
           SMTP_EMAIL: ${{ secrets.SMTP_EMAIL }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
