@@ -147,11 +147,16 @@ class LectureRunner:
 
         # ── Phase F — bucketed-prompt LLM summary ──────────────────────
         if not transcript.strip():
-            self._reporter.info("    Empty transcript, skipping summary.")
-            self._release_audio(sub_id)
-            self._db.mark_processed(sub_id)
-            self._db.clear_error(sub_id)
-            return None
+            kept_pages = self._db.get_done_ppt_pages(sub_id)
+            if kept_pages:
+                self._reporter.info("    Empty transcript, falling back to PPT-only summary.")
+                transcript_segments = []
+            else:
+                self._reporter.info("    Empty transcript, skipping summary.")
+                self._release_audio(sub_id)
+                self._db.mark_processed(sub_id)
+                self._db.clear_error(sub_id)
+                return None
 
         summary = self._summarize(
             sub_id, course_title, transcript, transcript_segments,
