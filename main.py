@@ -13,6 +13,7 @@ AudioDownloader.  This file does only orchestration:
 Anything more interesting belongs in one of ``src/*`` modules.
 """
 
+import os
 import time
 import traceback
 
@@ -311,6 +312,7 @@ def run():
     summarizer = Summarizer() if config.COURSE_IDS else None
     emailer = Emailer() if (
         config.SMTP_EMAIL and config.SMTP_PASSWORD
+        and os.environ.get("SKIP_SUMMARY_EMAIL", "").strip().lower() not in ("", "0", "false")
     ) else None
 
     vpn = login_with_retry()
