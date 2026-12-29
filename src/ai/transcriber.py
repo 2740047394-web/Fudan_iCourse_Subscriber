@@ -630,6 +630,37 @@ class Transcriber:
             # this check the partial transcript would silently pass as a
             # complete lecture.
             self._check_completeness(transcript, segments)
+            if not transcript.strip():
+                print("[Transcriber] VAD found no speech; starting non-VAD chunk scan", flush=True)
+                chunk_samples = 20 * SAMPLE_RATE
+                chunk_bytes = chunk_samples * BYTES_PER_SAMPLE
+                scanned = 0
+                max_peak = 0.0
+                with open(audio_path, "rb") as raw:
+                    while True:
+                        data = raw.read(chunk_bytes)
+                        if not data:
+                            break
+                        arr = np.frombuffer(data, dtype=np.float32)
+                        if len(arr) < SAMPLE_RATE * 3:
+                            break
+                        scanned += 1
+                        peak = float(np.max(np.abs(arr))) if len(arr) else 0.0
+                        max_peak = max(max_peak, peak)
+                        if peak < 0.005:
+                            continue
+                        stream = self._recognizer.create_stream()
+                        stream.accept_waveform(SAMPLE_RATE, arr.tolist())
+                        self._recognizer.decode_stream(stream)
+                        text = _postprocess_segment(stream.result.text)
+                        if text:
+                            start_byte = (scanned - 1) * chunk_bytes
+                            start_ms = int(start_byte / (SAMPLE_RATE * BYTES_PER_SAMPLE) * 1000)
+                            end_ms = start_ms + int(len(arr) / SAMPLE_RATE * 1000)
+                            segments.append({"start_ms": start_ms, "end_ms": end_ms, "text": text})
+                if segments:
+                    transcript = " ".join(s["text"] for s in segments)
+                print(f"[Transcriber] Non-VAD scan: {scanned} chunks, max_peak={max_peak:.6f}, recovered {len(segments)} segments, {len(transcript)} chars", flush=True)
             return transcript, segments
         finally:
             f.close()
