@@ -630,7 +630,7 @@ class Transcriber:
             # this check the partial transcript would silently pass as a
             # complete lecture.
             self._check_completeness(transcript, segments)
-            if not transcript.strip():
+            if not transcript.strip() and os.environ.get("ENABLE_NON_VAD_SCAN") == "1":
                 print("[Transcriber] VAD found no speech; starting non-VAD chunk scan", flush=True)
                 chunk_samples = 20 * SAMPLE_RATE
                 chunk_bytes = chunk_samples * BYTES_PER_SAMPLE
