@@ -130,6 +130,9 @@ def _enumerate_lectures(client: ICourseClient, db: Database,
                 for u in unprocessed if u["sub_id"] not in new_ids
             ]
             new_lectures.extend(retry_only)
+            max_per_run = int(os.environ.get("MAX_LECTURES_PER_RUN", "0") or "0")
+            if max_per_run > 0:
+                new_lectures = new_lectures[:max_per_run]
             reporter.course_new_count(len(new_lectures))
             if not new_lectures:
                 continue
