@@ -185,7 +185,9 @@ def _safe_filename(title: str) -> str:
 
 
 def _query_course(db: Database, course_id: str,
-                  sub_ids: list[str] | None = None) -> tuple[str, str, list[dict]] | None:
+                  sub_ids: list[str] | None = None,
+                  dates: list[str] | None = None,
+                  expected_count: int = 0) -> tuple[str, str, list[dict]] | None:
     """Return ``(course_title, teacher, lectures)`` for *course_id*.
 
     Returns ``None`` if the course is missing or has no summaries.
@@ -219,6 +221,37 @@ def _query_course(db: Database, course_id: str,
         wanted = {str(s) for s in sub_ids}
         lectures = [lec for lec in lectures if str(lec["sub_id"]) in wanted]
 
+    if dates:
+        all_rows = db.conn.execute(
+            """SELECT sub_id, sub_title, date
+               FROM lectures WHERE course_id = ? ORDER BY CAST(sub_id AS INTEGER) ASC""",
+            (course_id,),
+        ).fetchall()
+        print("All lectures in DB for this course:")
+        for r in all_rows:
+            print(f"  sub_id={r['sub_id']} date={r['date']} title={r['sub_title']}")
+        def _match_date(lec):
+            hay = f"{lec['date'] or ''} {lec['sub_title'] or ''}"
+            for d in dates:
+                if d in hay:
+                    return True
+                # also allow M-D or MM-DD short form against YYYY-MM-DD
+                parts = d.split("-")
+                if len(parts) == 3:
+                    short1 = f"{int(parts[1])}-{int(parts[2])}"
+                    short2 = f"{parts[1]}-{parts[2]}"
+                    if short1 in hay or short2 in hay:
+                        return True
+            return False
+        lectures = [lec for lec in lectures if _match_date(lec)]
+
+    for lec in lectures:
+        print(f"  [SELECTED] sub_id={lec['sub_id']} date={lec['date']} title={lec['sub_title']} summary_chars={len(lec['summary'] or '')}")
+
+    if expected_count and len(lectures) != expected_count:
+        print(f"ABORT: expected {expected_count} lecture(s), matched {len(lectures)}. Not sending any email.")
+        sys.exit(2)
+
     if not lectures:
         print(f"No summaries found for course {course_id} ({course_title}) – skipping.")
         return None
@@ -250,6 +283,14 @@ def main():
         help="Export as Markdown attachment instead of HTML email (experimental)",
     )
     parser.add_argument(
+        "--dates", default="",
+        help="Optional comma-separated date substrings (e.g. 2026-12-24,2026-12-25)",
+    )
+    parser.add_argument(
+        "--expected-count", type=int, default=0,
+        help="Abort without sending if matched lecture count differs",
+    )
+    parser.add_argument(
         "--db", default="data/icourse.db",
         help="Database path (default: data/icourse.db)",
     )
@@ -271,6 +312,9 @@ def main():
     sub_ids = [s.strip() for s in args.sub_ids.split(",") if s.strip()] or None
     if sub_ids:
         print(f"Filtering to {len(sub_ids)} sub_id(s): {', '.join(sub_ids)}")
+    dates = [d.strip() for d in args.dates.split(",") if d.strip()] or None
+    if dates:
+        print(f"Filtering to dates: {', '.join(dates)}")
 
     if not config.SMTP_EMAIL or not config.SMTP_PASSWORD or not config.RECEIVER_EMAIL:
         print("Email configuration incomplete. Set SMTP_EMAIL, SMTP_PASSWORD, RECEIVER_EMAIL.")
@@ -287,7 +331,7 @@ def main():
         attachments: list[tuple[bytes, str]] = []
         titles: list[str] = []
         for cid in course_ids:
-            result = _query_course(db, cid, sub_ids=sub_ids)
+            result = _query_course(db, cid, sub_ids=sub_ids, dates=dates, expected_count=args.expected_count)
             if result is None:
                 continue
             course_title, teacher, lectures = result
@@ -315,7 +359,7 @@ def main():
         attachments: list[tuple[bytes, str]] = []
         titles: list[str] = []
         for cid in course_ids:
-            result = _query_course(db, cid, sub_ids=sub_ids)
+            result = _query_course(db, cid, sub_ids=sub_ids, dates=dates, expected_count=args.expected_count)
             if result is None:
                 continue
             course_title, teacher, lectures = result
@@ -341,7 +385,7 @@ def main():
         # Email mode: one CID-embedded HTML email per course
         sent = 0
         for cid in course_ids:
-            result = _query_course(db, cid, sub_ids=sub_ids)
+            result = _query_course(db, cid, sub_ids=sub_ids, dates=dates, expected_count=args.expected_count)
             if result is None:
                 continue
             course_title, teacher, lectures = result
