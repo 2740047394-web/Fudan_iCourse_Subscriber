@@ -20,6 +20,16 @@ on:
         required: false
         type: string
         default: ""
+      dates:
+        description: "Optional comma-separated lecture dates to filter (e.g. 2026-12-24,2026-12-25)"
+        required: false
+        type: string
+        default: ""
+      expected_count:
+        description: "Expected matched lecture count (abort without sending if mismatch; 0 = ignore)"
+        required: false
+        type: string
+        default: "0"
 
 permissions:
   contents: read
@@ -145,6 +155,8 @@ jobs:
           RECEIVER_EMAIL: ${{ secrets.RECEIVER_EMAIL }}
           EXPORT_COURSE_ID: ${{ inputs.course_id }}
           EXPORT_SUB_IDS: ${{ inputs.sub_ids }}
+          EXPORT_DATES: ${{ inputs.dates }}
+          EXPORT_EXPECTED: ${{ inputs.expected_count || '0' }}
         run: |
           case "${{ inputs.export_type }}" in
             "HTML")
@@ -157,11 +169,17 @@ jobs:
               EXPORT_FLAG="--md"
               ;;
           esac
+          EXTRA_ARGS=""
           if [ -n "$EXPORT_SUB_IDS" ]; then
-            python scripts/export_course.py --course-id "$EXPORT_COURSE_ID" --sub-ids "$EXPORT_SUB_IDS" $EXPORT_FLAG
-          else
-            python scripts/export_course.py --course-id "$EXPORT_COURSE_ID" $EXPORT_FLAG
+            EXTRA_ARGS="$EXTRA_ARGS --sub-ids $EXPORT_SUB_IDS"
           fi
+          if [ -n "$EXPORT_DATES" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --dates $EXPORT_DATES"
+          fi
+          if [ -n "$EXPORT_EXPECTED" ] && [ "$EXPORT_EXPECTED" != "0" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS --expected-count $EXPORT_EXPECTED"
+          fi
+          python scripts/export_course.py --course-id "$EXPORT_COURSE_ID" $EXTRA_ARGS $EXPORT_FLAG
 
   request-cleanup:
     needs: export
